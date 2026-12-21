@@ -1,0 +1,102 @@
+# Builds, signs and packages Kisa when a version tag is pushed, and attaches the zip to a draft release.
+#
+#   1. Bump CFBundleShortVersionString and CFBundleVersion in Resources/Info.plist, commit and push.
+#   2. git tag v0.1.5 && git push origin v0.1.5
+#   3. When this finishes, open the draft release on GitHub, write the notes under "## What's new"
+#      (the update alert shows that section), and publish it. Kisa only sees published releases.
+#
+# Secrets (Settings → Secrets and variables → Actions), see README → Releasing an update:
+#   SIGNING_CERT_P12       the "Shutter Dev" certificate and private key, exported as .p12, base64-encoded
+#   SIGNING_CERT_PASSWORD  the password chosen when exporting it
+#
+# Pull requests from forks never get these secrets, and this only runs for tags.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # to create the release
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag matches Info.plist
+        run: |
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)"
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match the version in Resources/Info.plist ($VERSION)"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: swift test 2>&1 | tail -20
+
+      - name: Import the signing certificate into a temporary keychain
+        env:
+          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_CERT_P12" ]; then
+            echo "::error::The SIGNING_CERT_P12 secret is missing"
+            exit 1
+          fi
+          KEYCHAIN="$RUNNER_TEMP/kisa-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          trap 'rm -f "$RUNNER_TEMP/cert.p12"' EXIT
+          printf '%s' "$SIGNING_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          echo "SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV" # also tells the last step what to remove
+          security set-keychain-settings -lut 1800 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$SIGNING_CERT_PASSWORD" -T /usr/bin/codesign
+          # Let codesign use the key without a password dialog.
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+
+      - name: Build, sign and package
+        env:
+          SIGN_IDENTITY: Shutter Dev
+        run: ./build.sh dist
+
+      - name: Check the signature
+        run: |
+          codesign --verify --strict --deep build/Kisa.app
+          # The in-app updater only installs builds signed with this certificate.
+          if ! codesign -d -r- build/Kisa.app 2>&1 | grep -q 'certificate leaf = H"8bef4b6ea12db5e7c134c82d4c6a788ab86a8a98"'; then
+            echo "::error::Kisa.app isn't signed with the Shutter Dev certificate"
+            exit 1
+          fi
+          lipo -archs build/Kisa.app/Contents/MacOS/Kisa
+
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          ## What's new
+          - 
+
+          ## Updating
+          Kisa offers this update itself, or click the menu-bar icon → **Check for Updates…** → **Install and Relaunch**.
+          New to Kisa? Download **Kisa-$VERSION.zip** below and follow *How to install.txt* inside.
+
+          Your permissions, settings and history carry over.
+          EOF
+          gh release create "$GITHUB_REF_NAME" "dist/Kisa-$VERSION.zip" \
+            --draft --title "Kisa $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Remove the temporary keychain
+        if: always()
+        run: |
+          if [ -n "${SIGN_KEYCHAIN:-}" ]; then security delete-keychain "$SIGN_KEYCHAIN" || true; fi

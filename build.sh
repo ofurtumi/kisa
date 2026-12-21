@@ -10,7 +10,7 @@
 # macOS asks again after every rebuild. To keep the grant, create a self-signed
 # "Code Signing" certificate named "Kisa Dev" (or the older "Shutter Dev") with
 # /System/Library/CoreServices/Certificate Assistant.app; it is picked up automatically.
-# Or pass SIGN_IDENTITY="My Cert Name".
+# Or pass SIGN_IDENTITY="My Cert Name" (and SIGN_KEYCHAIN=/path/to.keychain-db to look only there).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -49,7 +49,15 @@ if [ -z "$IDENTITY" ]; then
         if security find-identity -p codesigning 2>/dev/null | grep -q "\"$name\""; then IDENTITY="$name"; break; fi
     done
 fi
-codesign --force --sign "${IDENTITY:--}" --identifier local.kisa.app "$APP" >/dev/null
+# A release must never be ad-hoc signed: the in-app updater refuses it, and macOS would drop the permissions.
+if [ "$MODE" = "dist" ] && [ -z "$IDENTITY" ]; then
+    echo "dist needs the signing certificate (\"Shutter Dev\"), see README"
+    exit 1
+fi
+# SIGN_KEYCHAIN limits the search to one keychain file (the release workflow uses a temporary one).
+KEYCHAIN_FLAGS=()
+[ -n "${SIGN_KEYCHAIN:-}" ] && KEYCHAIN_FLAGS=(--keychain "$SIGN_KEYCHAIN")
+codesign --force --sign "${IDENTITY:--}" ${KEYCHAIN_FLAGS[@]+"${KEYCHAIN_FLAGS[@]}"} --identifier local.kisa.app "$APP" >/dev/null
 if [ -n "$IDENTITY" ]; then
     echo "Built $APP (signed with \"$IDENTITY\")"
 else

@@ -39,12 +39,32 @@ inside is signed by the same certificate as the installed copy, swaps it in and 
 permissions and settings carry over. If it can't (app not in a writable folder, run from Downloads,
 signature mismatch, ad-hoc signed build), it offers the release page instead.
 
-Always build releases with the same certificate (`Shutter Dev`): the updater refuses anything else.
+Always build releases with the same certificate (`Shutter Dev`): the updater refuses anything else,
+and `./build.sh dist` refuses to package an ad-hoc signed build.
 
-1. Bump `CFBundleShortVersionString` (and `CFBundleVersion`) in `Resources/Info.plist`.
-2. `./build.sh dist`
-3. Commit and push, then `gh release create vX.Y.Z dist/Kisa-X.Y.Z.zip --notes-file notes.md`.
-   Start the notes with a `## What's new` section; that part is shown in the alert.
+**With GitHub Actions** (`.github/workflows/release.yml`):
+
+1. Bump `CFBundleShortVersionString` (and `CFBundleVersion`) in `Resources/Info.plist`, commit and push.
+2. `git tag vX.Y.Z && git push origin vX.Y.Z`. The workflow tests, builds a universal app, signs it,
+   checks the signature and creates a **draft** release with the zip.
+3. Open the draft on GitHub, fill in the `## What's new` section (that part is shown in the alert) and
+   publish it. Kisa ignores drafts, so nothing reaches anyone before you publish.
+
+The workflow needs two repository secrets (Settings → Secrets and variables → Actions). Export
+`Shutter Dev` from Keychain Access (right-click the certificate, **Export**, format `.p12`, choose a
+password), then:
+
+```sh
+base64 -i ~/Desktop/Kisa-signing.p12 | gh secret set SIGNING_CERT_P12
+gh secret set SIGNING_CERT_PASSWORD   # prompts for the export password
+```
+
+Keep the `.p12` somewhere safe outside the repository (it's in `.gitignore` anyway): it's also the
+backup of the certificate. Anyone who can push to this repository can use the secrets, so only give
+write access to people you'd trust to sign Kisa. Pull requests from forks never see them.
+
+**By hand:** bump the version, `./build.sh dist`, commit and push, then
+`gh release create vX.Y.Z dist/Kisa-X.Y.Z.zip --notes-file notes.md`.
 
 To test the alert, launch an older-looking build: `open build/Kisa.app --args -KisaPretendVersion 0.0.1`.
 

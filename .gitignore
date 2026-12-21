@@ -3,3 +3,4 @@ build/
 dist/
 .swiftpm/
 .DS_Store
+*.p12
