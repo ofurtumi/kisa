@@ -5,7 +5,7 @@
 #   3. When this finishes, open the draft release on GitHub, write the notes under "## What's new"
 #      (the update alert shows that section), and publish it. Kisa only sees published releases.
 #
-# Secrets (Settings → Secrets and variables → Actions), see README → Releasing an update:
+# Secrets (Settings → Secrets and variables → Actions), see RELEASING.md:
 #   SIGNING_CERT_P12       the "Shutter Dev" certificate and private key, exported as .p12, base64-encoded
 #   SIGNING_CERT_PASSWORD  the password chosen when exporting it
 #
