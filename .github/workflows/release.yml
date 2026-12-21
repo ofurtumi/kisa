@@ -63,6 +63,13 @@ jobs:
           security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$SIGNING_CERT_PASSWORD" -T /usr/bin/codesign
           # Let codesign use the key without a password dialog.
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          # Put it in the search list too, so every tool finds the identity (this runner is thrown away after).
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          security find-identity -p codesigning "$KEYCHAIN"
+          if ! security find-identity -p codesigning "$KEYCHAIN" | grep -q '"Shutter Dev"'; then
+            echo "::error::No \"Shutter Dev\" signing identity in SIGNING_CERT_P12. Export it from Keychain Access → My Certificates (so the private key is included) and set the secret again."
+            exit 1
+          fi
 
       - name: Build, sign and package
         env:
