@@ -20,6 +20,7 @@ final class ClickOverlay {
         w.backgroundColor = .clear
         w.ignoresMouseEvents = true
         w.hasShadow = false
+        w.canHide = false // keeps showing clicks when closing the editor hides Kisa
         w.isReleasedWhenClosed = false
         w.level = .screenSaver
         w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]

@@ -12,6 +12,7 @@ final class RegionBorderWindow: NSWindow {
         ignoresMouseEvents = true
         hasShadow = false
         isReleasedWhenClosed = false
+        canHide = false // stays up while recording, even when Kisa hides
         level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         contentView = BorderView(color: color, dashed: dashed)

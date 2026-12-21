@@ -68,6 +68,7 @@ final class ScrollingCaptureController {
                         backing: .buffered, defer: false)
         p.level = .statusBar
         p.isFloatingPanel = true
+        p.canHide = false
         p.backgroundColor = .clear
         p.isOpaque = false
         p.hasShadow = true

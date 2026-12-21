@@ -83,6 +83,7 @@ final class QuickAccessPanel: NSPanel {
         hasShadow = true
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
+        canHide = false // stays up when closing the editor hides Kisa
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
         switch item {

@@ -37,6 +37,7 @@ enum CatPhotographer {
 
         let w = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         w.setFrame(screen.frame, display: false)
+        w.canHide = false
         w.isOpaque = false
         w.backgroundColor = .clear
         w.hasShadow = false
